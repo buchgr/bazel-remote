@@ -315,7 +315,9 @@ OPTIONS:
       [$BAZEL_REMOTE_LDAP_GROUPS_QUERY]
 
    --ldap.cache_time value The amount of time to cache a successful
-      authentication in seconds. (default: 3600) [$BAZEL_REMOTE_LDAP_CACHE_TIME]
+      authentication. A whole number in seconds if no units are specified;
+      otherwise use a duration such as 1h or 30m. (default: "3600")
+      [$BAZEL_REMOTE_LDAP_CACHE_TIME]
 
    --s3.endpoint value The S3/minio endpoint to use when using S3 proxy
       backend. [$BAZEL_REMOTE_S3_ENDPOINT]
@@ -529,7 +531,7 @@ http_address: 0.0.0.0:8080
 #  username_attribute: sAMAccountName      # defaults to "uid"
 #  bind_user: ldapuser
 #  bind_password: ldappassword
-#  cache_time: 3600                        # in seconds (default 1 hour)
+#  cache_time: 3600                        # in seconds if no units are specified, or a duration such as 1h or 30m (default 1 hour)
 #  groups_query: (memberOf=CN=bazel-users,OU=Groups,OU=My Users,DC=example,DC=com)
 
 # If tls_ca_file or htpasswd_file are specified, you can choose

@@ -48,6 +48,62 @@ type LDAPConfig struct {
 	CacheTime         time.Duration `yaml:"cache_time"`
 }
 
+// parseCacheTime parses an LDAP cache time, from either the YAML config or the
+// --ldap.cache_time flag. A bare integer is a number of seconds. Anything else
+// must be a value accepted by time.ParseDuration, such as 1h or 30m. An empty
+// string gives zero, which validateConfig replaces with the default.
+func parseCacheTime(s string) (time.Duration, error) {
+	if s == "" {
+		return 0, nil
+	}
+	if seconds, err := strconv.ParseInt(s, 10, 64); err == nil {
+		const maxSeconds = math.MaxInt64 / int64(time.Second)
+		if seconds > maxSeconds || seconds < -maxSeconds {
+			return 0, fmt.Errorf("%q is too large", s)
+		}
+		return time.Duration(seconds) * time.Second, nil
+	}
+	d, err := time.ParseDuration(s)
+	if err != nil {
+		return 0, fmt.Errorf("%q must be a whole number of seconds, or a value parseable by time.ParseDuration", s)
+	}
+	return d, nil
+}
+
+// UnmarshalYAML decodes an LDAP config. The fields are listed explicitly in
+// raw, so any new field on LDAPConfig must be added here too or it will be
+// silently ignored.
+func (c *LDAPConfig) UnmarshalYAML(unmarshal func(interface{}) error) error {
+	var raw struct {
+		URL               string `yaml:"url"`
+		BaseDN            string `yaml:"base_dn"`
+		BindUser          string `yaml:"bind_user"`
+		BindPassword      string `yaml:"bind_password"`
+		UsernameAttribute string `yaml:"username_attribute"`
+		GroupsQuery       string `yaml:"groups_query"`
+		CacheTime         string `yaml:"cache_time"`
+	}
+	if err := unmarshal(&raw); err != nil {
+		return err
+	}
+
+	cacheTime, err := parseCacheTime(raw.CacheTime)
+	if err != nil {
+		return fmt.Errorf("the 'cache_time' field for 'ldap': %w", err)
+	}
+
+	*c = LDAPConfig{
+		URL:               raw.URL,
+		BaseDN:            raw.BaseDN,
+		BindUser:          raw.BindUser,
+		BindPassword:      raw.BindPassword,
+		UsernameAttribute: raw.UsernameAttribute,
+		GroupsQuery:       raw.GroupsQuery,
+		CacheTime:         cacheTime,
+	}
+	return nil
+}
+
 // UnmarshalYAML decodes a proxy backend config. The fields are listed explicitly
 // in raw, so any new field on URLBackendConfig must be added here too or it will
 // be silently ignored.
@@ -521,7 +577,7 @@ func validateConfig(c *Config) error {
 			c.LDAP.UsernameAttribute = "uid"
 		}
 		if c.LDAP.CacheTime <= 0 {
-			c.LDAP.CacheTime = 3600
+			c.LDAP.CacheTime = time.Hour
 		}
 	}
 
@@ -669,6 +725,10 @@ func get(ctx *cli.Context) (*Config, error) {
 
 	var ldap *LDAPConfig
 	if ctx.String("ldap.url") != "" {
+		cacheTime, err := parseCacheTime(ctx.String("ldap.cache_time"))
+		if err != nil {
+			return nil, fmt.Errorf("the --ldap.cache_time flag: %w", err)
+		}
 		ldap = &LDAPConfig{
 			URL:               ctx.String("ldap.url"),
 			BaseDN:            ctx.String("ldap.base_dn"),
@@ -676,7 +736,7 @@ func get(ctx *cli.Context) (*Config, error) {
 			BindPassword:      ctx.String("ldap.bind_password"),
 			UsernameAttribute: ctx.String("ldap.username_attribute"),
 			GroupsQuery:       ctx.String("ldap.groups_query"),
-			CacheTime:         ctx.Duration("ldap.cache_time"),
+			CacheTime:         cacheTime,
 		}
 	}
 

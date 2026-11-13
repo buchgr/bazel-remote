@@ -308,10 +308,10 @@ func GetCliFlags() []cli.Flag {
 			Usage:   "Filter clause for searching groups.",
 			EnvVars: []string{"BAZEL_REMOTE_LDAP_GROUPS_QUERY"},
 		},
-		&cli.IntFlag{
+		&cli.StringFlag{
 			Name:    "ldap.cache_time",
-			Value:   3600,
-			Usage:   "The amount of time to cache a successful authentication in seconds.",
+			Value:   "3600",
+			Usage:   "The amount of time to cache a successful authentication. A whole number in seconds if no units are specified; otherwise use a duration such as 1h or 30m.",
 			EnvVars: []string{"BAZEL_REMOTE_LDAP_CACHE_TIME"},
 		},
 		&cli.StringFlag{

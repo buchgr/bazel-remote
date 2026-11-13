@@ -9,7 +9,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/buchgr/bazel-remote/v2/utils/flags"
+
 	"github.com/google/go-cmp/cmp"
+	"github.com/urfave/cli/v2"
 )
 
 func TestValidServerConfig(t *testing.T) {
@@ -343,6 +346,193 @@ ldap:
 
 	if !cmp.Equal(config, expectedConfig) {
 		t.Fatalf("Expected '%+v' but got '%+v'", expectedConfig, config)
+	}
+}
+
+func TestLDAPCacheTimeYAML(t *testing.T) {
+	testCases := []struct {
+		cacheTime string
+		expected  time.Duration
+	}{
+		{cacheTime: "", expected: time.Hour},
+		{cacheTime: "cache_time: 3600", expected: time.Hour},
+		{cacheTime: "cache_time: 100", expected: 100 * time.Second},
+		// Durations with a unit are still accepted, for existing configs.
+		{cacheTime: "cache_time: 30m", expected: 30 * time.Minute},
+		{cacheTime: "cache_time: 3600s", expected: time.Hour},
+	}
+
+	for _, tc := range testCases {
+		yaml := `host: localhost
+port: 8080
+dir: /opt/cache-dir
+max_size: 100
+ldap:
+  url: ldap://ldap.example.com
+  base_dn: OU=My Users,DC=example,DC=com
+  ` + tc.cacheTime + "\n"
+		config, err := NewFromYaml([]byte(yaml))
+		if err != nil {
+			t.Fatalf("With %q: %v", tc.cacheTime, err)
+		}
+
+		if config.LDAP.CacheTime != tc.expected {
+			t.Errorf("With %q: expected an LDAP cache time of %v, got %v", tc.cacheTime, tc.expected, config.LDAP.CacheTime)
+		}
+	}
+
+	for _, cacheTime := range []string{"cache_time: soon", "cache_time: 9223372036854775807"} {
+		yaml := `host: localhost
+port: 8080
+dir: /opt/cache-dir
+max_size: 100
+ldap:
+  url: ldap://ldap.example.com
+  base_dn: OU=My Users,DC=example,DC=com
+  ` + cacheTime + "\n"
+		if _, err := NewFromYaml([]byte(yaml)); err == nil {
+			t.Errorf("With %q: expected an error", cacheTime)
+		}
+	}
+}
+
+// runLDAPCacheTimeFlag runs the CLI with the given extra args and returns the
+// resulting config, or the error from parsing the args.
+func runLDAPCacheTimeFlag(t *testing.T, args ...string) (*Config, error) {
+	t.Helper()
+
+	var cfg *Config
+	app := &cli.App{
+		Flags: flags.GetCliFlags(),
+		Action: func(ctx *cli.Context) error {
+			var err error
+			cfg, err = get(ctx)
+			return err
+		},
+	}
+
+	argv := append([]string{"bazel-remote",
+		"--dir", t.TempDir(), "--max_size", "1",
+		"--ldap.url", "ldap://ldap.example.com",
+		"--ldap.base_dn", "DC=example,DC=com"}, args...)
+	err := app.Run(argv)
+	return cfg, err
+}
+
+// UnmarshalYAML for LDAPConfig lists its fields by hand. This test sets every
+// yaml-tagged field of LDAPConfig in a config file, so a new field that is not
+// added to that list fails here instead of being silently dropped.
+func TestLDAPConfigYAMLCoversAllFields(t *testing.T) {
+	typ := reflect.TypeOf(LDAPConfig{})
+
+	var ldapYAML strings.Builder
+	for i := 0; i < typ.NumField(); i++ {
+		tag := strings.Split(typ.Field(i).Tag.Get("yaml"), ",")[0]
+		if tag == "" || tag == "-" {
+			t.Fatalf("field %s of LDAPConfig needs a yaml tag", typ.Field(i).Name)
+		}
+		value := "value-" + tag
+		if tag == "cache_time" {
+			value = "100"
+		}
+		ldapYAML.WriteString("  " + tag + ": " + value + "\n")
+	}
+
+	yaml := `host: localhost
+port: 8080
+dir: /opt/cache-dir
+max_size: 100
+ldap:
+` + ldapYAML.String()
+	cfg, err := NewFromYaml([]byte(yaml))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	v := reflect.ValueOf(*cfg.LDAP)
+	for i := 0; i < typ.NumField(); i++ {
+		if v.Field(i).IsZero() {
+			t.Errorf("field %s (yaml %q) is not set by UnmarshalYAML; add it to raw",
+				typ.Field(i).Name, typ.Field(i).Tag.Get("yaml"))
+		}
+	}
+}
+
+func TestLDAPCacheTimeFlag(t *testing.T) {
+	testCases := []struct {
+		args     []string
+		expected time.Duration
+	}{
+		{args: nil, expected: time.Hour},
+		{args: []string{"--ldap.cache_time", "100"}, expected: 100 * time.Second},
+		{args: []string{"--ldap.cache_time", "1h"}, expected: time.Hour},
+		{args: []string{"--ldap.cache_time", "30m"}, expected: 30 * time.Minute},
+		{args: []string{"--ldap.cache_time", "1h30m"}, expected: 90 * time.Minute},
+		{args: []string{"--ldap.cache_time", "3600s"}, expected: time.Hour},
+	}
+
+	for _, tc := range testCases {
+		cfg, err := runLDAPCacheTimeFlag(t, tc.args...)
+		if err != nil {
+			t.Fatalf("With %v: %v", tc.args, err)
+		}
+
+		if cfg.LDAP.CacheTime != tc.expected {
+			t.Errorf("With %v: expected an LDAP cache time of %v, got %v", tc.args, tc.expected, cfg.LDAP.CacheTime)
+		}
+	}
+}
+
+func TestLDAPCacheTimeFlagEnvVar(t *testing.T) {
+	t.Setenv("BAZEL_REMOTE_LDAP_CACHE_TIME", "45m")
+
+	cfg, err := runLDAPCacheTimeFlag(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if cfg.LDAP.CacheTime != 45*time.Minute {
+		t.Errorf("Expected an LDAP cache time of %v, got %v", 45*time.Minute, cfg.LDAP.CacheTime)
+	}
+}
+
+func TestLDAPCacheTimeFlagInvalid(t *testing.T) {
+	for _, value := range []string{"soon", "1x", "9223372036854775807", "-9223372036854775807"} {
+		if _, err := runLDAPCacheTimeFlag(t, "--ldap.cache_time", value); err == nil {
+			t.Errorf("With %q: expected an error", value)
+		}
+	}
+}
+
+func TestParseCacheTime(t *testing.T) {
+	testCases := []struct {
+		input    string
+		expected time.Duration
+	}{
+		{input: "", expected: 0},
+		{input: "0", expected: 0},
+		{input: "-5", expected: -5 * time.Second},
+		{input: "100", expected: 100 * time.Second},
+		{input: "1h", expected: time.Hour},
+		{input: "1.5h", expected: 90 * time.Minute},
+		{input: "-1m", expected: -time.Minute},
+	}
+
+	for _, tc := range testCases {
+		got, err := parseCacheTime(tc.input)
+		if err != nil {
+			t.Errorf("parseCacheTime(%q): unexpected error %v", tc.input, err)
+			continue
+		}
+		if got != tc.expected {
+			t.Errorf("parseCacheTime(%q): expected %v, got %v", tc.input, tc.expected, got)
+		}
+	}
+
+	for _, input := range []string{"soon", "1 h", "1.5", "9223372036854775807", "-9223372036854775807", "9999999999h"} {
+		if got, err := parseCacheTime(input); err == nil {
+			t.Errorf("parseCacheTime(%q): expected an error, got %v", input, got)
+		}
 	}
 }
 
