@@ -374,7 +374,8 @@ func TestLDAPCacheTimeFlag(t *testing.T) {
 		expected time.Duration
 	}{
 		{args: nil, expected: time.Hour},
-		{args: []string{"--ldap.cache_time", "100"}, expected: 100 * time.Second},
+		{args: []string{"--ldap.cache_time", "100s"}, expected: 100 * time.Second},
+		{args: []string{"--ldap.cache_time", "30m"}, expected: 30 * time.Minute},
 	}
 
 	for _, tc := range testCases {

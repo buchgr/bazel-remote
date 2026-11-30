@@ -315,7 +315,8 @@ OPTIONS:
       [$BAZEL_REMOTE_LDAP_GROUPS_QUERY]
 
    --ldap.cache_time value The amount of time to cache a successful
-      authentication in seconds. (default: 3600) [$BAZEL_REMOTE_LDAP_CACHE_TIME]
+      authentication, eg 30m or 3600s. (default: 1h)
+      [$BAZEL_REMOTE_LDAP_CACHE_TIME]
 
    --s3.endpoint value The S3/minio endpoint to use when using S3 proxy
       backend. [$BAZEL_REMOTE_S3_ENDPOINT]
@@ -805,7 +806,7 @@ $ docker run -v /path/to/cache/dir:/data \
    --ldap.url="ldaps://ldap.example.com:636" \
    --ldap.base_dn="OU=My Users,DC=example,DC=com" \
    --ldap.groups_query="(|(memberOf=CN=bazel-users,OU=Groups,OU=My Users,DC=example,DC=com)(memberOf=CN=other-users,OU=Groups2,OU=Alien Users,DC=foo,DC=org))" \
-   --ldap.cache_time=100 \
+   --ldap.cache_time=100s \
    --ldap.bind_user="cn=readonly.username,ou=readonly,OU=Other Users,DC=example,DC=com" \
    --ldap.bind_password="secret4Sure" \
    --max_size 5
