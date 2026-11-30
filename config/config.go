@@ -521,7 +521,7 @@ func validateConfig(c *Config) error {
 			c.LDAP.UsernameAttribute = "uid"
 		}
 		if c.LDAP.CacheTime <= 0 {
-			c.LDAP.CacheTime = 3600
+			c.LDAP.CacheTime = time.Hour
 		}
 	}
 

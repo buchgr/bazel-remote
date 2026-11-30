@@ -5,6 +5,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/buchgr/bazel-remote/v2/cache/azblobproxy"
 	"github.com/buchgr/bazel-remote/v2/cache/disk/zstdimpl"
@@ -308,11 +309,12 @@ func GetCliFlags() []cli.Flag {
 			Usage:   "Filter clause for searching groups.",
 			EnvVars: []string{"BAZEL_REMOTE_LDAP_GROUPS_QUERY"},
 		},
-		&cli.IntFlag{
-			Name:    "ldap.cache_time",
-			Value:   3600,
-			Usage:   "The amount of time to cache a successful authentication in seconds.",
-			EnvVars: []string{"BAZEL_REMOTE_LDAP_CACHE_TIME"},
+		&cli.DurationFlag{
+			Name:        "ldap.cache_time",
+			Value:       time.Hour,
+			Usage:       "The amount of time to cache a successful authentication, eg 30m or 3600s.",
+			DefaultText: "1h",
+			EnvVars:     []string{"BAZEL_REMOTE_LDAP_CACHE_TIME"},
 		},
 		&cli.StringFlag{
 			Name:    "s3.endpoint",
