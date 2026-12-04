@@ -136,6 +136,12 @@ override the corresponding environment variables).
 See [examples/bazel-remote.service](examples/bazel-remote.service) for an
 example (systemd) linux setup.
 
+With a proxy configured, graceful shutdown waits for active requests and
+queued and in-flight proxy uploads. Set `shutdown_timeout` to limit the time
+spent waiting for both requests and uploads. The default has no deadline.
+When the deadline expires, the process exits with an error and may leave
+uploads unfinished. A second SIGINT or SIGTERM can also interrupt shutdown.
+
 ### Command line flags
 
 ```
@@ -228,6 +234,10 @@ OPTIONS:
    --idle_timeout value The maximum period of having received no request
       after which the server will shut itself down. (default: 0s, ie disabled)
       [$BAZEL_REMOTE_IDLE_TIMEOUT]
+
+   --shutdown_timeout value Maximum time to finish graceful shutdown,
+     including backend uploads. At the deadline the server exits with an
+     error. (default: 0s, no deadline) [$BAZEL_REMOTE_SHUTDOWN_TIMEOUT]
 
    --max_queued_uploads value When using proxy backends, sets the maximum
       number of objects in queue for upload. If the queue is full, uploads will
@@ -539,6 +549,9 @@ http_address: 0.0.0.0:8080
 # If specified, bazel-remote should exit after being idle
 # for this long. Time units can be one of: "s", "m", "h".
 #idle_timeout: 45s
+
+# Optional deadline for active requests and proxy uploads at shutdown:
+#shutdown_timeout: 2m
 
 # If set to true, do not validate that ActionCache
 # items are valid ActionResult protobuf messages.

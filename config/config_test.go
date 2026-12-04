@@ -27,6 +27,7 @@ enable_endpoint_metrics: true
 experimental_remote_asset_api: true
 http_read_timeout: 5s
 http_write_timeout: 10s
+shutdown_timeout: 2m
 access_log_level: none
 log_timezone: local
 `
@@ -53,6 +54,7 @@ log_timezone: local
 		ExperimentalRemoteAssetAPI:  true,
 		HTTPReadTimeout:             5 * time.Second,
 		HTTPWriteTimeout:            10 * time.Second,
+		ShutdownTimeout:             2 * time.Minute,
 		NumUploaders:                100,
 		MaxQueuedUploads:            1000000,
 		MaxBlobSize:                 math.MaxInt64,

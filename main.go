@@ -11,7 +11,9 @@ import (
 	"os/signal"
 	"runtime"
 	"strings"
+	"sync"
 	"syscall"
+	"time"
 
 	auth "github.com/abbot/go-http-auth"
 
@@ -21,6 +23,7 @@ import (
 	"github.com/buchgr/bazel-remote/v2/ldap"
 	"github.com/buchgr/bazel-remote/v2/server"
 	"github.com/buchgr/bazel-remote/v2/utils/authcache"
+	"github.com/buchgr/bazel-remote/v2/utils/backendproxy"
 	"github.com/buchgr/bazel-remote/v2/utils/flags"
 	"github.com/buchgr/bazel-remote/v2/utils/idle"
 	"github.com/buchgr/bazel-remote/v2/utils/rlimit"
@@ -107,15 +110,27 @@ func run(ctx *cli.Context) error {
 
 	sigChan := make(chan os.Signal, 1)
 	signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(sigChan)
+	runDone := make(chan struct{})
+	defer close(runDone)
+	shutdownDone := make(chan struct{})
 	go func() {
+		defer close(shutdownDone)
+		var message string
 		select {
 		case sig := <-sigChan:
-			log.Printf("Received signal: %s, attempting graceful shutdown", sig)
+			message = fmt.Sprintf("Received signal: %s, attempting graceful shutdown", sig)
 		case <-idleTimeoutChan:
-			log.Println("Idle timeout reached, attempting graceful shutdown")
+			message = "Idle timeout reached, attempting graceful shutdown"
 		}
 
+		go watchShutdown(sigChan, c.ShutdownTimeout, runDone)
+		log.Print(message)
+
+		var stopping sync.WaitGroup
+		stopping.Add(2)
 		go func() {
+			defer stopping.Done()
 			if !grpcSem.TryAcquire(1) {
 				if grpcServer != nil {
 					log.Println("Stopping gRPC server")
@@ -126,6 +141,7 @@ func run(ctx *cli.Context) error {
 		}()
 
 		go func() {
+			defer stopping.Done()
 			if !httpSem.TryAcquire(1) {
 				if httpServer != nil {
 					log.Println("Stopping HTTP server")
@@ -138,6 +154,7 @@ func run(ctx *cli.Context) error {
 				}
 			}
 		}()
+		stopping.Wait()
 	}()
 
 	if c.ProfileAddress != "" {
@@ -219,7 +236,8 @@ func run(ctx *cli.Context) error {
 	if c.GRPCAddress != "none" {
 		servers.Go(func() error {
 			err := startGrpcServer(c, &grpcServer, htpasswdChecker, idleTimer, grpcSem, diskCache)
-			if err != nil {
+			// GracefulStop can win the race with Serve during startup.
+			if err != nil && err != grpc.ErrServerStopped {
 				log.Fatal("gRPC server returned fatal error:", err)
 			}
 			return nil
@@ -231,7 +249,44 @@ func run(ctx *cli.Context) error {
 		idleTimer.Start()
 	}
 
-	return servers.Wait()
+	if err := servers.Wait(); err != nil {
+		return err
+	}
+	proxy, drainsUploads := c.ProxyBackend.(backendproxy.Drainer)
+	if drainsUploads || c.ShutdownTimeout > 0 {
+		// Serving can return as soon as HTTP shutdown closes the listener.
+		// Wait for active handlers before closing the backend upload queue.
+		<-shutdownDone
+	}
+	if drainsUploads {
+		log.Println("Draining proxy uploads")
+		proxy.DrainUploads()
+	}
+	return nil
+}
+
+func watchShutdown(signals <-chan os.Signal, timeout time.Duration, done <-chan struct{}) {
+	var deadline <-chan time.Time
+	if timeout > 0 {
+		timer := time.NewTimer(timeout)
+		defer timer.Stop()
+		deadline = timer.C
+	}
+
+	var reason string
+	select {
+	case <-done:
+		return
+	case sig := <-signals:
+		reason = fmt.Sprintf("Received %s during graceful shutdown.", sig)
+	case <-deadline:
+		reason = fmt.Sprintf("Graceful shutdown exceeded %s.", timeout)
+	}
+	select {
+	case <-done:
+	default:
+		log.Fatal(reason, " Terminating with unfinished work.")
+	}
 }
 
 func startHttpServer(c *config.Config, httpServer **http.Server,

@@ -1,5 +1,5 @@
 load("@gazelle//:def.bzl", "gazelle")
-load("@io_bazel_rules_go//go:def.bzl", "go_binary", "go_library")
+load("@io_bazel_rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
 load("@rules_oci//oci:defs.bzl", "oci_image", "oci_load", "oci_push")
 load("@rules_pkg//:pkg.bzl", "pkg_tar")
 
@@ -19,6 +19,7 @@ go_library(
         "//ldap:go_default_library",
         "//server:go_default_library",
         "//utils/authcache:go_default_library",
+        "//utils/backendproxy:go_default_library",
         "//utils/flags:go_default_library",
         "//utils/idle:go_default_library",
         "//utils/rlimit:go_default_library",
@@ -34,6 +35,13 @@ go_library(
         "@org_golang_x_sync//errgroup:go_default_library",
         "@org_golang_x_sync//semaphore:go_default_library",
     ],
+)
+
+go_test(
+    name = "go_default_test",
+    size = "small",
+    srcs = ["main_test.go"],
+    embed = [":go_default_library"],
 )
 
 go_binary(
