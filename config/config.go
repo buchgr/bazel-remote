@@ -48,6 +48,51 @@ type LDAPConfig struct {
 	CacheTime         time.Duration `yaml:"cache_time"`
 }
 
+// UnmarshalYAML decodes an LDAP config. cache_time is a whole number of
+// seconds, like the --ldap.cache_time flag. A duration with a unit (eg 1h)
+// is also accepted, so that existing configuration files keep working. The
+// fields are listed explicitly in raw, so any new field on LDAPConfig must
+// be added here too or it will be silently ignored.
+func (c *LDAPConfig) UnmarshalYAML(unmarshal func(interface{}) error) error {
+	var raw struct {
+		URL               string `yaml:"url"`
+		BaseDN            string `yaml:"base_dn"`
+		BindUser          string `yaml:"bind_user"`
+		BindPassword      string `yaml:"bind_password"`
+		UsernameAttribute string `yaml:"username_attribute"`
+		GroupsQuery       string `yaml:"groups_query"`
+		CacheTime         string `yaml:"cache_time"`
+	}
+	if err := unmarshal(&raw); err != nil {
+		return err
+	}
+
+	var cacheTime time.Duration
+	if raw.CacheTime != "" {
+		if seconds, err := strconv.ParseInt(raw.CacheTime, 10, 64); err == nil {
+			if seconds > math.MaxInt64/int64(time.Second) {
+				return fmt.Errorf("the 'cache_time' field for 'ldap' is too large: %s", raw.CacheTime)
+			}
+			cacheTime = time.Duration(seconds) * time.Second
+		} else if d, err := time.ParseDuration(raw.CacheTime); err == nil {
+			cacheTime = d
+		} else {
+			return fmt.Errorf("the 'cache_time' field for 'ldap' must be a number of seconds, got %q", raw.CacheTime)
+		}
+	}
+
+	*c = LDAPConfig{
+		URL:               raw.URL,
+		BaseDN:            raw.BaseDN,
+		BindUser:          raw.BindUser,
+		BindPassword:      raw.BindPassword,
+		UsernameAttribute: raw.UsernameAttribute,
+		GroupsQuery:       raw.GroupsQuery,
+		CacheTime:         cacheTime,
+	}
+	return nil
+}
+
 // UnmarshalYAML decodes a proxy backend config. The fields are listed explicitly
 // in raw, so any new field on URLBackendConfig must be added here too or it will
 // be silently ignored.
@@ -676,7 +721,7 @@ func get(ctx *cli.Context) (*Config, error) {
 			BindPassword:      ctx.String("ldap.bind_password"),
 			UsernameAttribute: ctx.String("ldap.username_attribute"),
 			GroupsQuery:       ctx.String("ldap.groups_query"),
-			CacheTime:         ctx.Duration("ldap.cache_time"),
+			CacheTime:         time.Duration(ctx.Int("ldap.cache_time")) * time.Second,
 		}
 	}
 

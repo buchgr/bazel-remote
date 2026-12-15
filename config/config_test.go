@@ -349,22 +349,50 @@ ldap:
 	}
 }
 
-func TestLDAPCacheTimeDefault(t *testing.T) {
-	yaml := `host: localhost
+func TestLDAPCacheTimeYAML(t *testing.T) {
+	testCases := []struct {
+		cacheTime string
+		expected  time.Duration
+	}{
+		{cacheTime: "", expected: time.Hour},
+		{cacheTime: "cache_time: 3600", expected: time.Hour},
+		{cacheTime: "cache_time: 100", expected: 100 * time.Second},
+		// Durations with a unit are still accepted, for existing configs.
+		{cacheTime: "cache_time: 30m", expected: 30 * time.Minute},
+		{cacheTime: "cache_time: 3600s", expected: time.Hour},
+	}
+
+	for _, tc := range testCases {
+		yaml := `host: localhost
 port: 8080
 dir: /opt/cache-dir
 max_size: 100
 ldap:
   url: ldap://ldap.example.com
   base_dn: OU=My Users,DC=example,DC=com
-`
-	config, err := NewFromYaml([]byte(yaml))
-	if err != nil {
-		t.Fatal(err)
+  ` + tc.cacheTime + "\n"
+		config, err := NewFromYaml([]byte(yaml))
+		if err != nil {
+			t.Fatalf("With %q: %v", tc.cacheTime, err)
+		}
+
+		if config.LDAP.CacheTime != tc.expected {
+			t.Errorf("With %q: expected an LDAP cache time of %v, got %v", tc.cacheTime, tc.expected, config.LDAP.CacheTime)
+		}
 	}
 
-	if config.LDAP.CacheTime != time.Hour {
-		t.Fatalf("Expected the default LDAP cache time to be %v, got %v", time.Hour, config.LDAP.CacheTime)
+	for _, cacheTime := range []string{"cache_time: soon", "cache_time: 9223372036854775807"} {
+		yaml := `host: localhost
+port: 8080
+dir: /opt/cache-dir
+max_size: 100
+ldap:
+  url: ldap://ldap.example.com
+  base_dn: OU=My Users,DC=example,DC=com
+  ` + cacheTime + "\n"
+		if _, err := NewFromYaml([]byte(yaml)); err == nil {
+			t.Errorf("With %q: expected an error", cacheTime)
+		}
 	}
 }
 
@@ -374,8 +402,7 @@ func TestLDAPCacheTimeFlag(t *testing.T) {
 		expected time.Duration
 	}{
 		{args: nil, expected: time.Hour},
-		{args: []string{"--ldap.cache_time", "100s"}, expected: 100 * time.Second},
-		{args: []string{"--ldap.cache_time", "30m"}, expected: 30 * time.Minute},
+		{args: []string{"--ldap.cache_time", "100"}, expected: 100 * time.Second},
 	}
 
 	for _, tc := range testCases {
