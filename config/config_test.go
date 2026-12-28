@@ -9,7 +9,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/buchgr/bazel-remote/v2/utils/flags"
+
 	"github.com/google/go-cmp/cmp"
+	"github.com/urfave/cli/v2"
 )
 
 func TestValidServerConfig(t *testing.T) {
@@ -281,6 +284,7 @@ s3_proxy:
 			AuthMethod:      "access_key",
 			AccessKeyID:     "EXAMPLE_ACCESS_KEY",
 			SecretAccessKey: "EXAMPLE_SECRET_KEY",
+			MaxIdleConns:    1024,
 		},
 		NumUploaders:           100,
 		MinTLSVersion:          "1.0",
@@ -294,6 +298,43 @@ s3_proxy:
 
 	if !cmp.Equal(config, expectedConfig) {
 		t.Fatalf("Expected '%+v' but got '%+v'", expectedConfig, config)
+	}
+}
+
+func TestS3MaxIdleConnsFlag(t *testing.T) {
+	args := []string{
+		"bazel-remote", "--dir", "/opt/cache-dir", "--max_size", "100",
+		"--s3.endpoint", "minio.example.com:9000", "--s3.bucket", "test-bucket",
+		"--s3.auth_method", "access_key", "--s3.access_key_id", "EXAMPLE_ACCESS_KEY",
+		"--s3.secret_access_key", "EXAMPLE_SECRET_KEY",
+	}
+
+	for _, tc := range []struct {
+		extraArgs []string
+		expected  int
+	}{
+		{nil, 1024},
+		{[]string{"--s3.max_idle_conns", "10"}, 10},
+	} {
+		var s3 *S3CloudStorageConfig
+		app := cli.NewApp()
+		app.Flags = flags.GetCliFlags()
+		app.Action = func(ctx *cli.Context) error {
+			c, err := get(ctx)
+			if err != nil {
+				return err
+			}
+			s3 = c.S3CloudStorage
+			return nil
+		}
+
+		err := app.Run(append(args, tc.extraArgs...))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s3.MaxIdleConns != tc.expected {
+			t.Errorf("%v: expected MaxIdleConns %d, got %d", tc.extraArgs, tc.expected, s3.MaxIdleConns)
+		}
 	}
 }
 
