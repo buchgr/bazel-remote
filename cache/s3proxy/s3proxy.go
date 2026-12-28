@@ -41,6 +41,9 @@ var (
 	})
 )
 
+// DefaultMaxIdleConns is used when s3.max_idle_conns is not set.
+const DefaultMaxIdleConns = 1024
+
 // Used in place of minio's verbose "NoSuchKey" error.
 var errNotFound = errors.New("NOT FOUND")
 

@@ -335,6 +335,10 @@ func NewFromYaml(data []byte) (*Config, error) {
 	}
 	c := yc.Config
 
+	if c.S3CloudStorage != nil && c.S3CloudStorage.MaxIdleConns == 0 {
+		c.S3CloudStorage.MaxIdleConns = s3proxy.DefaultMaxIdleConns
+	}
+
 	if c.HTTPAddress == "" {
 		c.HTTPAddress = net.JoinHostPort(yc.Host, strconv.Itoa(yc.Port))
 	}
