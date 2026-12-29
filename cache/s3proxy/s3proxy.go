@@ -27,6 +27,7 @@ type s3Cache struct {
 	errorLogger      cache.Logger
 	v2mode           bool
 	updateTimestamps bool
+	maxConns         int
 	objectKey        func(hash string, kind cache.EntryKind) string
 }
 
@@ -59,6 +60,7 @@ func New(
 	UpdateTimestamps bool,
 	Region string,
 	MaxIdleConns int,
+	MaxConns int,
 
 	storageMode string, accessLogger cache.Logger,
 	errorLogger cache.Logger, numUploaders, maxQueuedUploads int) cache.Proxy {
@@ -80,6 +82,7 @@ func New(
 
 	tr.MaxIdleConns = MaxIdleConns
 	tr.MaxIdleConnsPerHost = MaxIdleConns
+	tr.MaxConnsPerHost = MaxConns // 0 means no limit.
 
 	// Initialize minio client with credentials
 	opts := &minio.Options{
@@ -108,6 +111,7 @@ func New(
 		errorLogger:      errorLogger,
 		v2mode:           storageMode == "zstd",
 		updateTimestamps: UpdateTimestamps,
+		maxConns:         MaxConns,
 	}
 
 	if c.v2mode {
@@ -238,13 +242,23 @@ func (c *s3Cache) Get(ctx context.Context, kind cache.EntryKind, hash string, _ 
 	cacheHits.Inc()
 
 	if c.updateTimestamps {
-		c.UpdateModificationTimestamp(ctx, c.bucket, c.objectKey(hash, kind))
+		if c.maxConns > 0 {
+			// The connection used for this download is busy until the caller has
+			// read rc. Waiting here for another one could deadlock.
+			go c.UpdateModificationTimestamp(ctx, c.bucket, c.objectKey(hash, kind))
+		} else {
+			c.UpdateModificationTimestamp(ctx, c.bucket, c.objectKey(hash, kind))
+		}
 	}
 
 	logResponse(c.accessLogger, "DOWNLOAD", c.bucket, c.objectKey(hash, kind), nil)
 
 	if kind == cache.CAS && c.v2mode {
-		return casblob.ExtractLogicalSize(rc)
+		blob, size, err := casblob.ExtractLogicalSize(rc)
+		if err != nil {
+			_ = rc.Close() // Release the connection.
+		}
+		return blob, size, err
 	}
 
 	return rc, info.Size, nil

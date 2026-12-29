@@ -265,6 +265,7 @@ s3_proxy:
   auth_method: access_key
   access_key_id: EXAMPLE_ACCESS_KEY
   secret_access_key: EXAMPLE_SECRET_KEY
+  max_conns: 256
 `
 	config, err := NewFromYaml([]byte(yaml))
 	if err != nil {
@@ -285,6 +286,7 @@ s3_proxy:
 			AccessKeyID:     "EXAMPLE_ACCESS_KEY",
 			SecretAccessKey: "EXAMPLE_SECRET_KEY",
 			MaxIdleConns:    1024,
+			MaxConns:        256,
 		},
 		NumUploaders:           100,
 		MinTLSVersion:          "1.0",
@@ -301,7 +303,7 @@ s3_proxy:
 	}
 }
 
-func TestS3MaxIdleConnsFlag(t *testing.T) {
+func TestS3ConnectionFlags(t *testing.T) {
 	args := []string{
 		"bazel-remote", "--dir", "/opt/cache-dir", "--max_size", "100",
 		"--s3.endpoint", "minio.example.com:9000", "--s3.bucket", "test-bucket",
@@ -310,11 +312,13 @@ func TestS3MaxIdleConnsFlag(t *testing.T) {
 	}
 
 	for _, tc := range []struct {
-		extraArgs []string
-		expected  int
+		extraArgs    []string
+		maxIdleConns int
+		maxConns     int
 	}{
-		{nil, 1024},
-		{[]string{"--s3.max_idle_conns", "10"}, 10},
+		{nil, 1024, 0},
+		{[]string{"--s3.max_idle_conns", "10"}, 10, 0},
+		{[]string{"--s3.max_conns", "20"}, 1024, 20},
 	} {
 		var s3 *S3CloudStorageConfig
 		app := cli.NewApp()
@@ -332,8 +336,11 @@ func TestS3MaxIdleConnsFlag(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if s3.MaxIdleConns != tc.expected {
-			t.Errorf("%v: expected MaxIdleConns %d, got %d", tc.extraArgs, tc.expected, s3.MaxIdleConns)
+		if s3.MaxIdleConns != tc.maxIdleConns {
+			t.Errorf("%v: expected MaxIdleConns %d, got %d", tc.extraArgs, tc.maxIdleConns, s3.MaxIdleConns)
+		}
+		if s3.MaxConns != tc.maxConns {
+			t.Errorf("%v: expected MaxConns %d, got %d", tc.extraArgs, tc.maxConns, s3.MaxConns)
 		}
 	}
 }

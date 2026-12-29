@@ -28,6 +28,7 @@ type S3CloudStorageConfig struct {
 	AWSSharedCredentialsFile string `yaml:"aws_shared_credentials_file"`
 	BucketLookupType         string `yaml:"bucket_lookup_type"`
 	MaxIdleConns             int    `yaml:"max_idle_conns"`
+	MaxConns                 int    `yaml:"max_conns"`
 }
 
 func (s3c S3CloudStorageConfig) GetCredentials() (*credentials.Credentials, error) {
