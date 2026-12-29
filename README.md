@@ -392,6 +392,11 @@ OPTIONS:
       when using the S3 proxy backend. (default: 1024)
       [$BAZEL_REMOTE_S3_MAX_IDLE_CONNS]
 
+   --s3.max_conns value The maximum number of connections (dialing, active
+      and idle) to use when using the S3 proxy backend. Requests wait for a
+      free connection when the limit is reached. 0 means no limit. (default:
+      0, ie no limit) [$BAZEL_REMOTE_S3_MAX_CONNS]
+
    --azblob.tenant_id value The Azure blob storage tenant id to use when
       using azblob proxy backend. [$BAZEL_REMOTE_AZBLOB_TENANT_ID,
       $AZURE_TENANT_ID]
@@ -582,6 +587,7 @@ http_address: 0.0.0.0:8080
 #  disable_ssl: true
 #  bucket_lookup_type: auto
 #  max_idle_conns: 1024
+#  max_conns: 0
 #
 # Provide exactly one auth_method (access_key, iam_role, or credentials_file) and accompanying configuration.
 #

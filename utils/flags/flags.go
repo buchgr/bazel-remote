@@ -418,6 +418,12 @@ func GetCliFlags() []cli.Flag {
 			DefaultText: strconv.Itoa(s3proxy.DefaultMaxIdleConns),
 			EnvVars:     []string{"BAZEL_REMOTE_S3_MAX_IDLE_CONNS"},
 		},
+		&cli.IntFlag{
+			Name:        "s3.max_conns",
+			Usage:       "The maximum number of connections (dialing, active and idle) to use when using the S3 proxy backend. Requests wait for a free connection when the limit is reached. 0 means no limit.",
+			DefaultText: "0, ie no limit",
+			EnvVars:     []string{"BAZEL_REMOTE_S3_MAX_CONNS"},
+		},
 		&cli.StringFlag{
 			Name:    "azblob.tenant_id",
 			Value:   "",
