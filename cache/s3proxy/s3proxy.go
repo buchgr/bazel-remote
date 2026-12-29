@@ -18,11 +18,13 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promauto"
 )
 
+var _ backendproxy.Drainer = (*s3Cache)(nil)
+
 type s3Cache struct {
 	mcore            *minio.Core
 	prefix           string
 	bucket           string
-	uploadQueue      chan<- backendproxy.UploadReq
+	uploadQueue      *backendproxy.UploadQueue
 	accessLogger     cache.Logger
 	errorLogger      cache.Logger
 	v2mode           bool
@@ -183,15 +185,13 @@ func (c *s3Cache) Put(ctx context.Context, kind cache.EntryKind, hash string, lo
 		return
 	}
 
-	select {
-	case c.uploadQueue <- backendproxy.UploadReq{
+	if !c.uploadQueue.TryEnqueue(backendproxy.UploadReq{
 		Hash:        hash,
 		LogicalSize: logicalSize,
 		SizeOnDisk:  sizeOnDisk,
 		Kind:        kind,
 		Rc:          rc,
-	}:
-	default:
+	}) {
 		c.errorLogger.Printf("too many uploads queued\n")
 		_ = rc.Close()
 	}
@@ -268,4 +268,8 @@ func (c *s3Cache) Contains(ctx context.Context, kind cache.EntryKind, hash strin
 	logResponse(c.accessLogger, "CONTAINS", c.bucket, c.objectKey(hash, kind), err)
 
 	return exists, size
+}
+
+func (c *s3Cache) DrainUploads() {
+	c.uploadQueue.DrainUploads()
 }

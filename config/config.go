@@ -176,6 +176,7 @@ type Config struct {
 	NumUploaders                int                       `yaml:"num_uploaders"`
 	MaxQueuedUploads            int                       `yaml:"max_queued_uploads"`
 	IdleTimeout                 time.Duration             `yaml:"idle_timeout"`
+	ShutdownTimeout             time.Duration             `yaml:"shutdown_timeout"`
 	DisableHTTPACValidation     bool                      `yaml:"disable_http_ac_validation"`
 	DisableGRPCACDepsCheck      bool                      `yaml:"disable_grpc_ac_deps_check"`
 	EnableACKeyInstanceMangling bool                      `yaml:"enable_ac_key_instance_mangling"`
@@ -229,6 +230,7 @@ func newFromArgs(dir string, maxSize int, storageMode string, zstdImplementation
 	tlsKeyFile string,
 	allowUnauthenticatedReads bool,
 	idleTimeout time.Duration,
+	shutdownTimeout time.Duration,
 	hc *URLBackendConfig,
 	grpcb *URLBackendConfig,
 	gcs *GoogleCloudStorageConfig,
@@ -273,6 +275,7 @@ func newFromArgs(dir string, maxSize int, storageMode string, zstdImplementation
 		GRPCBackend:                 grpcb,
 		LDAP:                        ldap,
 		IdleTimeout:                 idleTimeout,
+		ShutdownTimeout:             shutdownTimeout,
 		DisableHTTPACValidation:     disableHTTPACValidation,
 		DisableGRPCACDepsCheck:      disableGRPCACDepsCheck,
 		EnableACKeyInstanceMangling: enableACKeyInstanceMangling,
@@ -360,6 +363,10 @@ func NewFromYaml(data []byte) (*Config, error) {
 }
 
 func validateConfig(c *Config) error {
+	if c.ShutdownTimeout < 0 {
+		return errors.New("shutdown_timeout must not be negative")
+	}
+
 	if c.Dir == "" {
 		return errors.New("the 'dir' flag/key is required")
 	}
@@ -757,6 +764,7 @@ func get(ctx *cli.Context) (*Config, error) {
 		ctx.String("tls_key_file"),
 		ctx.Bool("allow_unauthenticated_reads"),
 		ctx.Duration("idle_timeout"),
+		ctx.Duration("shutdown_timeout"),
 		hc,
 		grpcb,
 		gcs,

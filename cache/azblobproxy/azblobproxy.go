@@ -33,13 +33,15 @@ var (
 	})
 )
 
+var _ backendproxy.Drainer = (*azBlobCache)(nil)
+
 type azBlobCache struct {
 	containerClient  *container.Client
 	storageAccount   string
 	container        string
 	prefix           string
 	v2mode           bool
-	uploadQueue      chan<- backendproxy.UploadReq
+	uploadQueue      *backendproxy.UploadQueue
 	accessLogger     cache.Logger
 	errorLogger      cache.Logger
 	objectKey        func(hash string, kind cache.EntryKind) string
@@ -52,15 +54,13 @@ func (c *azBlobCache) Put(ctx context.Context, kind cache.EntryKind, hash string
 		return
 	}
 
-	select {
-	case c.uploadQueue <- backendproxy.UploadReq{
+	if !c.uploadQueue.TryEnqueue(backendproxy.UploadReq{
 		Hash:        hash,
 		LogicalSize: logicalSize,
 		SizeOnDisk:  sizeOnDisk,
 		Kind:        kind,
 		Rc:          rc,
-	}:
-	default:
+	}) {
 		c.errorLogger.Printf("too many uploads queued\n")
 		_ = rc.Close()
 	}
@@ -256,4 +256,8 @@ func logResponse(log cache.Logger, method, storageAccount, container, key string
 	}
 
 	log.Printf("AZBLOB %s %s %s %s", method, storageAccount, container, key, status)
+}
+
+func (c *azBlobCache) DrainUploads() {
+	c.uploadQueue.DrainUploads()
 }

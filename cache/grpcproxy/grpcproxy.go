@@ -73,9 +73,11 @@ func (c *GrpcClients) CheckCapabilities(zstd bool) error {
 	return nil
 }
 
+var _ backendproxy.Drainer = (*remoteGrpcProxyCache)(nil)
+
 type remoteGrpcProxyCache struct {
 	clients      *GrpcClients
-	uploadQueue  chan<- backendproxy.UploadReq
+	uploadQueue  *backendproxy.UploadQueue
 	accessLogger cache.Logger
 	errorLogger  cache.Logger
 	v2mode       bool
@@ -221,9 +223,7 @@ func (r *remoteGrpcProxyCache) Put(ctx context.Context, kind cache.EntryKind, ha
 		Rc:          rc,
 	}
 
-	select {
-	case r.uploadQueue <- item:
-	default:
+	if !r.uploadQueue.TryEnqueue(item) {
 		r.errorLogger.Printf("too many uploads queued")
 		_ = rc.Close()
 	}
@@ -371,4 +371,8 @@ func (r *remoteGrpcProxyCache) Contains(ctx context.Context, kind cache.EntryKin
 		logResponse(r.errorLogger, "Contains", "Unexpected kind", kind, hash)
 		return false, -1
 	}
+}
+
+func (r *remoteGrpcProxyCache) DrainUploads() {
+	r.uploadQueue.DrainUploads()
 }

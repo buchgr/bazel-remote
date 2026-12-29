@@ -20,10 +20,12 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promauto"
 )
 
+var _ backendproxy.Drainer = (*remoteHTTPProxyCache)(nil)
+
 type remoteHTTPProxyCache struct {
 	remote       *http.Client
 	baseURL      string
-	uploadQueue  chan<- backendproxy.UploadReq
+	uploadQueue  *backendproxy.UploadQueue
 	accessLogger cache.Logger
 	errorLogger  cache.Logger
 	requestURL   func(hash string, kind cache.EntryKind) string
@@ -149,9 +151,7 @@ func (r *remoteHTTPProxyCache) Put(ctx context.Context, kind cache.EntryKind, ha
 		Rc:          rc,
 	}
 
-	select {
-	case r.uploadQueue <- item:
-	default:
+	if !r.uploadQueue.TryEnqueue(item) {
 		r.errorLogger.Printf("too many uploads queued")
 		_ = rc.Close()
 	}
@@ -242,4 +242,8 @@ func (r *remoteHTTPProxyCache) Contains(ctx context.Context, kind cache.EntryKin
 	}
 
 	return false, -1
+}
+
+func (r *remoteHTTPProxyCache) DrainUploads() {
+	r.uploadQueue.DrainUploads()
 }

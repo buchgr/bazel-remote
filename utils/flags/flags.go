@@ -180,6 +180,12 @@ func GetCliFlags() []cli.Flag {
 			DefaultText: "0s, ie disabled",
 			EnvVars:     []string{"BAZEL_REMOTE_IDLE_TIMEOUT"},
 		},
+		&cli.DurationFlag{
+			Name:        "shutdown_timeout",
+			Usage:       "Maximum time to finish graceful shutdown, including backend uploads. At the deadline the server exits with an error.",
+			DefaultText: "0s, no deadline",
+			EnvVars:     []string{"BAZEL_REMOTE_SHUTDOWN_TIMEOUT"},
+		},
 		&cli.IntFlag{
 			Name:    "max_queued_uploads",
 			Value:   1000000,
