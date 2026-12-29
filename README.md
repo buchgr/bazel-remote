@@ -155,6 +155,11 @@ OPTIONS:
    --max_size value The maximum size of bazel-remote's disk cache in GiB.
       This flag is required. (default: 0) [$BAZEL_REMOTE_MAX_SIZE]
 
+   --max_size_hard_limit value If enabled, the maximum size of bazel-remote's
+      disk cache including files queued for eviction in GiB, before bazel-remote
+      will reject write requests. A reasonable value might be 5% larger than
+      --max_size. (default: -1) [$BAZEL_REMOTE_MAX_SIZE_HARD_LIMIT]
+
    --storage_mode value Which format to store CAS blobs in. Must be one of
       "zstd" or "uncompressed". (default: "zstd") [$BAZEL_REMOTE_STORAGE_MODE]
 
